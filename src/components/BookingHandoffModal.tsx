@@ -11,6 +11,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { CoachExitCard } from '@/components/CoachExitCard';
 import { CopyButton, SpellBadge } from '@/components/ui/SpellUI';
 import { formatCO2, formatINR, formatMin } from '@/lib/utils';
 import type { CommuteOption, ModeType } from '@/types/commute';
@@ -118,6 +119,11 @@ export function BookingHandoffModal({
                       {leg.costINR > 0 ? formatINR(leg.costINR) : 'Free'}
                     </div>
                   </div>
+
+                  {/* Metro Coach & Exit-Gate Optimizer Card */}
+                  {leg.coachHint && (
+                    <CoachExitCard hint={leg.coachHint} lineColor={leg.lineColor} />
+                  )}
 
                   {/* Deep Link URI preview */}
                   <div className="rounded-xl border border-white/[0.06] bg-black/45 px-2.5 py-2 font-mono text-[10px] text-zinc-400 break-all">

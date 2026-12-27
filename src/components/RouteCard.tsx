@@ -15,6 +15,7 @@ import {
   TrainFront,
   Zap,
 } from 'lucide-react';
+import { CoachExitCard } from '@/components/CoachExitCard';
 import { SpellBadge, TiltCard } from '@/components/ui/SpellUI';
 import { cn, formatCO2, formatINR, formatMin } from '@/lib/utils';
 import type { CommuteOption, ModeType, RouteTag } from '@/types/commute';
@@ -246,34 +247,38 @@ export function RouteCard({ option, selected, rank, onSelect, onBook }: RouteCar
               >
                 <div className="mt-3 space-y-2 border-t border-white/[0.08] pt-3">
                   {option.legs.map((leg, i) => (
-                    <div
-                      key={leg.id}
-                      className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.03] px-3 py-2 text-[11px]"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div
-                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border"
-                          style={{
-                            borderColor: `${leg.lineColor}50`,
-                            backgroundColor: `${leg.lineColor}18`,
-                            color: leg.lineColor,
-                          }}
-                        >
-                          <ModeIcon mode={leg.mode} className="h-3.5 w-3.5" />
+                    <div key={leg.id} className="space-y-1.5">
+                      <div
+                        className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.03] px-3 py-2 text-[11px]"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border"
+                            style={{
+                              borderColor: `${leg.lineColor}50`,
+                              backgroundColor: `${leg.lineColor}18`,
+                              color: leg.lineColor,
+                            }}
+                          >
+                            <ModeIcon mode={leg.mode} className="h-3.5 w-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-medium text-zinc-100 truncate">
+                              {i + 1}. {leg.providerLabel}
+                            </div>
+                            <div className="text-[10px] text-zinc-400 truncate">
+                              {leg.fromName} → {leg.toName} · {leg.distanceKm.toFixed(1)} km
+                            </div>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <div className="font-medium text-zinc-100 truncate">
-                            {i + 1}. {leg.providerLabel}
-                          </div>
-                          <div className="text-[10px] text-zinc-400 truncate">
-                            {leg.fromName} → {leg.toName} · {leg.distanceKm.toFixed(1)} km
-                          </div>
+                        <div className="text-right shrink-0 font-mono">
+                          <div className="font-semibold text-zinc-100">{formatINR(leg.costINR)}</div>
+                          <div className="text-[10px] text-zinc-500">{leg.durationMin}m</div>
                         </div>
                       </div>
-                      <div className="text-right shrink-0 font-mono">
-                        <div className="font-semibold text-zinc-100">{formatINR(leg.costINR)}</div>
-                        <div className="text-[10px] text-zinc-500">{leg.durationMin}m</div>
-                      </div>
+                      {leg.coachHint && (
+                        <CoachExitCard hint={leg.coachHint} lineColor={leg.lineColor} compact />
+                      )}
                     </div>
                   ))}
                 </div>

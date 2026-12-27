@@ -22,7 +22,9 @@ import {
 } from 'lucide-react';
 import { BookingHandoffModal } from '@/components/BookingHandoffModal';
 import { BecknCalibrationView } from '@/components/BecknCalibrationView';
+import { CoachExitCard } from '@/components/CoachExitCard';
 import { BengaluruMap } from '@/components/map/BengaluruMap';
+import { MetroFlipView } from '@/components/MetroFlipView';
 import { ParetoLabView } from '@/components/ParetoLabView';
 import { RouteCard } from '@/components/RouteCard';
 import { TechParksView } from '@/components/TechParksView';
@@ -61,7 +63,7 @@ import type {
   WeatherState,
 } from '@/types/commute';
 
-type WorkspaceTab = 'compare' | 'pareto' | 'techparks' | 'beckn';
+type WorkspaceTab = 'compare' | 'metroflip' | 'pareto' | 'techparks' | 'beckn';
 
 const INITIAL_WEATHER: WeatherState = {
   source: 'fallback',
@@ -258,6 +260,7 @@ export default function App() {
 
   const navTabs: TabItem<WorkspaceTab>[] = [
     { id: 'compare', label: 'Compare Map', icon: <Compass className="h-3.5 w-3.5" />, badge: `${options.length}` },
+    { id: 'metroflip', label: 'Metro Flip', icon: <CloudRain className="h-3.5 w-3.5" />, badge: 'LIVE' },
     { id: 'pareto', label: 'Pareto Lab', icon: <LineChart className="h-3.5 w-3.5" /> },
     { id: 'techparks', label: 'Tech Parks', icon: <Building2 className="h-3.5 w-3.5" /> },
     { id: 'beckn', label: 'Beckn & Model', icon: <Code2 className="h-3.5 w-3.5" /> },
@@ -666,26 +669,82 @@ export default function App() {
 
                   {/* Active Route Mini Telemetry Bar */}
                   {selectedOption && (
-                    <div className="glass-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-                      <div className="flex items-center gap-3">
-                        <SpellBadge variant={selectedOption.kind === 'hybrid' ? 'emerald' : 'purple'}>
-                          {selectedOption.kind === 'hybrid' ? 'Hybrid Split' : 'Direct'}
-                        </SpellBadge>
-                        <span className="font-semibold text-white">{selectedOption.title}</span>
+                    <div className="space-y-3">
+                      <div className="glass-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-3">
+                          <SpellBadge variant={selectedOption.kind === 'hybrid' ? 'emerald' : 'purple'}>
+                            {selectedOption.kind === 'hybrid' ? 'Hybrid Split' : 'Direct'}
+                          </SpellBadge>
+                          <span className="font-semibold text-white">{selectedOption.title}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-zinc-300">
+                          <span>{formatINR(selectedOption.totalCostINR)}</span>
+                          <span className="text-sky-300">{formatMin(selectedOption.totalDurationMin)}</span>
+                          <span className="text-emerald-300">{formatCO2(selectedOption.totalCo2Grams)}</span>
+                          <span className="flex items-center gap-1 text-violet-300">
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            {selectedOption.reliabilityScore}% reliable
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-4 font-mono text-[11px] text-zinc-300">
-                        <span>{formatINR(selectedOption.totalCostINR)}</span>
-                        <span className="text-sky-300">{formatMin(selectedOption.totalDurationMin)}</span>
-                        <span className="text-emerald-300">{formatCO2(selectedOption.totalCo2Grams)}</span>
-                        <span className="flex items-center gap-1 text-violet-300">
-                          <ShieldCheck className="h-3.5 w-3.5" />
-                          {selectedOption.reliabilityScore}% reliable
-                        </span>
-                      </div>
+
+                      {/* Coach & Exit-Gate Optimizer Panel for selected Hybrid route */}
+                      {selectedOption.legs.some((l) => l.coachHint) && (
+                        <div className="glass-card rounded-2xl p-4 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 text-xs font-display font-bold text-white">
+                              <TrainFront className="h-4 w-4 text-purple-300" />
+                              <span>Metro Coach &amp; Exit-Gate Optimizer</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('metroflip')}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-300 hover:text-sky-200 cursor-pointer"
+                            >
+                              <CloudRain className="h-3 w-3" />
+                              <span>Open Rain Flip Map</span>
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 gap-2.5">
+                            {selectedOption.legs
+                              .filter((l) => l.coachHint)
+                              .map((l) => (
+                                <CoachExitCard
+                                  key={l.id}
+                                  hint={l.coachHint!}
+                                  lineColor={l.lineColor}
+                                />
+                              ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
               </div>
+            </motion.div>
+          )}
+
+          {activeTab === 'metroflip' && (
+            <motion.div
+              key="metroflip"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2 }}
+            >
+              <MetroFlipView
+                destId={destId}
+                onChangeDestId={(id) => {
+                  setDestId(id);
+                  if (id === originId) {
+                    setOriginId(id === 'nb-koramangala' ? 'nb-indiranagar' : 'nb-koramangala');
+                  }
+                }}
+                hour={hour}
+                onChangeHour={setHour}
+                onInspectCorridor={handleSelectCorridor}
+              />
             </motion.div>
           )}
 

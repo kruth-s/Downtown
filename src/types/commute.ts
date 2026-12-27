@@ -36,6 +36,18 @@ export type ProviderId =
 
 export type ModeType = 'cab' | 'auto' | 'bike' | 'metro' | 'feeder' | 'walk';
 
+export interface CoachExitHint {
+  stationId: string;
+  stationName: string;
+  position: 'Front' | 'Middle' | 'Rear';
+  coaches: number[]; // 1-indexed out of 6 coaches (1 = front/driver, 6 = rear)
+  gateLabel: string;
+  landmark: string;
+  facility: 'Escalator' | 'Lift + Escalator' | 'Skywalk' | 'Underpass';
+  timeSavedMin: number;
+  tip: string;
+}
+
 export interface RouteLeg {
   id: string;
   provider: ProviderId;
@@ -55,6 +67,7 @@ export interface RouteLeg {
   lineColor: string;
   metroLine?: MetroLineId;
   stations?: MetroStation[];
+  coachHint?: CoachExitHint;
   geometry?: [number, number][]; // [lng, lat][]
   deepLink: string;
   webFallbackUrl: string;

@@ -1,4 +1,5 @@
 import { METRO_LINE_META } from '@/data/bengaluruData';
+import { getCoachExitHint } from '@/data/stationExitData';
 import { findMetroPath, findNearestStations, haversineKm } from './metroGraph';
 import { getCachedOrEstimatedRoad } from './osrmService';
 import { getHourPeakProfile } from './weatherService';
@@ -578,6 +579,12 @@ export function computeCommuteOptions(params: {
           lineColor: meta.color,
           metroLine: seg.line,
           stations: seg.stations,
+          coachHint: getCoachExitHint(
+            endS.id,
+            endS.shortName,
+            seg.line,
+            Boolean(endS.isInterchange)
+          ),
           geometry: seg.stations.map((s) => [s.lng, s.lat] as [number, number]),
           deepLink: 'https://english.bmrc.co.in/route-planner/',
           webFallbackUrl: 'https://english.bmrc.co.in/',
