@@ -10,6 +10,7 @@ import {
   Leaf,
   LineChart,
   MapPin,
+  Radio,
   Search,
   ShieldCheck,
   Sparkles,
@@ -24,6 +25,7 @@ import { BookingHandoffModal } from '@/components/BookingHandoffModal';
 import { BecknCalibrationView } from '@/components/BecknCalibrationView';
 import { CoachExitCard } from '@/components/CoachExitCard';
 import { BengaluruMap } from '@/components/map/BengaluruMap';
+import { LiveMetroView } from '@/components/LiveMetroView';
 import { MetroFlipView } from '@/components/MetroFlipView';
 import { ParetoLabView } from '@/components/ParetoLabView';
 import { RouteCard } from '@/components/RouteCard';
@@ -63,7 +65,7 @@ import type {
   WeatherState,
 } from '@/types/commute';
 
-type WorkspaceTab = 'compare' | 'metroflip' | 'pareto' | 'techparks' | 'beckn';
+type WorkspaceTab = 'compare' | 'livemetro' | 'metroflip' | 'pareto' | 'techparks' | 'beckn';
 
 const INITIAL_WEATHER: WeatherState = {
   source: 'fallback',
@@ -98,7 +100,9 @@ export default function App() {
     co2: 45,
     surge: 55,
   });
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('compare');
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() =>
+    window.location.hash === '#live-metro' ? 'livemetro' : 'compare'
+  );
   const [selectedRouteId, setSelectedRouteId] = useState<string>('opt-hybrid-fast');
   const [filterKind, setFilterKind] = useState<'all' | 'hybrid' | 'direct'>('all');
   const [handoffOption, setHandoffOption] = useState<CommuteOption | null>(null);
@@ -260,7 +264,8 @@ export default function App() {
 
   const navTabs: TabItem<WorkspaceTab>[] = [
     { id: 'compare', label: 'Compare Map', icon: <Compass className="h-3.5 w-3.5" />, badge: `${options.length}` },
-    { id: 'metroflip', label: 'Metro Flip', icon: <CloudRain className="h-3.5 w-3.5" />, badge: 'LIVE' },
+    { id: 'livemetro', label: 'Live Metro', icon: <Radio className="h-3.5 w-3.5" />, badge: 'NEW' },
+    { id: 'metroflip', label: 'Metro Flip', icon: <CloudRain className="h-3.5 w-3.5" /> },
     { id: 'pareto', label: 'Pareto Lab', icon: <LineChart className="h-3.5 w-3.5" /> },
     { id: 'techparks', label: 'Tech Parks', icon: <Building2 className="h-3.5 w-3.5" /> },
     { id: 'beckn', label: 'Beckn & Model', icon: <Code2 className="h-3.5 w-3.5" /> },
@@ -294,6 +299,19 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('livemetro');
+                window.location.hash = 'live-metro';
+                workspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 cursor-pointer"
+            >
+              <Radio className="h-3.5 w-3.5 animate-pulse" />
+              <span>Live Metro</span>
+            </button>
+
             {/* Live Weather Pill */}
             <div
               title={`${weather.description} · ${weather.windKmh} km/h wind`}
@@ -725,6 +743,18 @@ export default function App() {
             </motion.div>
           )}
 
+          {activeTab === 'livemetro' && (
+            <motion.div
+              key="livemetro"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2 }}
+            >
+              <LiveMetroView />
+            </motion.div>
+          )}
+
           {activeTab === 'metroflip' && (
             <motion.div
               key="metroflip"
@@ -822,7 +852,7 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
             <span>Beckn/ONDC TRV10+11</span>
             <span>·</span>
-            <span>MapLibre GL + OSRM</span>
+            <span>MapLibre + Leaflet + OSRM</span>
             <span>·</span>
             <span>Open-Meteo</span>
             <span>·</span>
