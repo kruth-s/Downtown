@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeftRight,
   ArrowRight,
+  Box,
   Building2,
   CloudRain,
   Code2,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 import { BookingHandoffModal } from '@/components/BookingHandoffModal';
 import { BecknCalibrationView } from '@/components/BecknCalibrationView';
+import { CatchTrainView } from '@/components/CatchTrainView';
 import { CoachExitCard } from '@/components/CoachExitCard';
 import { BengaluruMap } from '@/components/map/BengaluruMap';
 import { LiveMetroView } from '@/components/LiveMetroView';
@@ -30,6 +32,7 @@ import { MetroFlipView } from '@/components/MetroFlipView';
 import { ParetoLabView } from '@/components/ParetoLabView';
 import { RouteCard } from '@/components/RouteCard';
 import { TechParksView } from '@/components/TechParksView';
+import { TransitTwin3DView } from '@/components/TransitTwin3DView';
 import { CommandPalette, SegmentedTabs, type TabItem } from '@/components/ui/PlanesUI';
 import { ShaderBackground } from '@/components/ui/ShaderBackground';
 import {
@@ -65,7 +68,7 @@ import type {
   WeatherState,
 } from '@/types/commute';
 
-type WorkspaceTab = 'compare' | 'livemetro' | 'metroflip' | 'pareto' | 'techparks' | 'beckn';
+type WorkspaceTab = 'compare' | 'twin3d' | 'catchtrain' | 'livemetro' | 'metroflip' | 'pareto' | 'techparks' | 'beckn';
 
 const INITIAL_WEATHER: WeatherState = {
   source: 'fallback',
@@ -100,9 +103,13 @@ export default function App() {
     co2: 45,
     surge: 55,
   });
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() =>
-    window.location.hash === '#live-metro' ? 'livemetro' : 'compare'
-  );
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => {
+    const h = window.location.hash;
+    if (h === '#live-metro') return 'livemetro';
+    if (h === '#3d-twin') return 'twin3d';
+    if (h === '#catch-train') return 'catchtrain';
+    return 'compare';
+  });
   const [selectedRouteId, setSelectedRouteId] = useState<string>('opt-hybrid-fast');
   const [filterKind, setFilterKind] = useState<'all' | 'hybrid' | 'direct'>('all');
   const [handoffOption, setHandoffOption] = useState<CommuteOption | null>(null);
@@ -263,12 +270,14 @@ export default function App() {
   };
 
   const navTabs: TabItem<WorkspaceTab>[] = [
-    { id: 'compare', label: 'Compare Map', icon: <Compass className="h-3.5 w-3.5" />, badge: `${options.length}` },
-    { id: 'livemetro', label: 'Live Metro', icon: <Radio className="h-3.5 w-3.5" />, badge: 'NEW' },
+    { id: 'compare', label: 'Compare', icon: <Compass className="h-3.5 w-3.5" />, badge: `${options.length}` },
+    { id: 'twin3d', label: '3D Twin', icon: <Box className="h-3.5 w-3.5" />, badge: '3D' },
+    { id: 'catchtrain', label: 'Catch Train', icon: <Timer className="h-3.5 w-3.5" /> },
+    { id: 'livemetro', label: 'Live Metro', icon: <Radio className="h-3.5 w-3.5" /> },
     { id: 'metroflip', label: 'Metro Flip', icon: <CloudRain className="h-3.5 w-3.5" /> },
     { id: 'pareto', label: 'Pareto Lab', icon: <LineChart className="h-3.5 w-3.5" /> },
     { id: 'techparks', label: 'Tech Parks', icon: <Building2 className="h-3.5 w-3.5" /> },
-    { id: 'beckn', label: 'Beckn & Model', icon: <Code2 className="h-3.5 w-3.5" /> },
+    { id: 'beckn', label: 'Beckn', icon: <Code2 className="h-3.5 w-3.5" /> },
   ];
 
   const neighborhoods = PLACES.filter((p) => p.kind !== 'techpark');
@@ -299,6 +308,19 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('twin3d');
+                window.location.hash = '3d-twin';
+                workspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-purple-400/35 bg-purple-500/15 px-3 py-1.5 text-xs font-semibold text-purple-200 transition hover:bg-purple-500/25 cursor-pointer"
+            >
+              <Box className="h-3.5 w-3.5" />
+              <span>3D Twin</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -545,12 +567,20 @@ export default function App() {
       <main ref={workspaceRef} className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6">
         {/* Workspace Navigation Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-          <SegmentedTabs
-            tabs={navTabs}
-            active={activeTab}
-            onChange={setActiveTab}
-            layoutId="main-workspace-tabs"
-          />
+          <div className="overflow-x-auto max-w-full pb-1">
+            <SegmentedTabs
+              tabs={navTabs}
+              active={activeTab}
+              onChange={(tab) => {
+                setActiveTab(tab);
+                if (tab === 'twin3d') window.location.hash = '3d-twin';
+                else if (tab === 'catchtrain') window.location.hash = 'catch-train';
+                else if (tab === 'livemetro') window.location.hash = 'live-metro';
+                else if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
+              }}
+              layoutId="main-workspace-tabs"
+            />
+          </div>
 
           <div className="flex items-center gap-2 text-xs text-zinc-400">
             <span className="font-medium text-zinc-200">{origin.shortName}</span>
@@ -743,6 +773,34 @@ export default function App() {
             </motion.div>
           )}
 
+          {activeTab === 'twin3d' && (
+            <motion.div
+              key="twin3d"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2 }}
+            >
+              <TransitTwin3DView />
+            </motion.div>
+          )}
+
+          {activeTab === 'catchtrain' && (
+            <motion.div
+              key="catchtrain"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2 }}
+            >
+              <CatchTrainView
+                defaultOriginId={originId}
+                weather={weather}
+                hour={hour}
+              />
+            </motion.div>
+          )}
+
           {activeTab === 'livemetro' && (
             <motion.div
               key="livemetro"
@@ -852,7 +910,7 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
             <span>Beckn/ONDC TRV10+11</span>
             <span>·</span>
-            <span>MapLibre + Leaflet + OSRM</span>
+            <span>MapLibre + Leaflet + Three.js</span>
             <span>·</span>
             <span>Open-Meteo</span>
             <span>·</span>
