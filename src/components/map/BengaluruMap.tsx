@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import maplibregl, { type GeoJSONSource, type Marker } from 'maplibre-gl';
-import { Layers, LocateFixed, Navigation } from 'lucide-react';
+import { Layers, Loader2, LocateFixed, MapPinPlus, Navigation, X } from 'lucide-react';
 import {
   BENGALURU_CENTER,
   METRO_LINE_META,
@@ -9,11 +9,18 @@ import {
 } from '@/data/bengaluruData';
 import type { CommuteOption, MetroLineId, Place } from '@/types/commute';
 
+export type MapPinMode = 'none' | 'origin' | 'destination';
+
 interface BengaluruMapProps {
   origin: Place;
   destination: Place;
   selectedOption: CommuteOption | null;
   roadSource: 'osrm-live' | 'estimated';
+  pinMode?: MapPinMode;
+  isGeocodingPin?: boolean;
+  onChangePinMode?: (mode: MapPinMode) => void;
+  onMapPinSelect?: (coords: { lat: number; lng: number }, target: 'origin' | 'destination') => void;
+  onPinDrag?: (coords: { lat: number; lng: number }, target: 'origin' | 'destination') => void;
   className?: string;
 }
 
@@ -144,6 +151,11 @@ export function BengaluruMap({
   destination,
   selectedOption,
   roadSource,
+  pinMode = 'none',
+  isGeocodingPin = false,
+  onChangePinMode,
+  onMapPinSelect,
+  onPinDrag,
   className = '',
 }: BengaluruMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -151,6 +163,13 @@ export function BengaluruMap({
   const markersRef = useRef<Marker[]>([]);
   const [mapReady, setMapReady] = useState(false);
   const [showMetroLayer, setShowMetroLayer] = useState(true);
+
+  const pinModeRef = useRef<MapPinMode>(pinMode);
+  const onMapPinSelectRef = useRef(onMapPinSelect);
+  const onPinDragRef = useRef(onPinDrag);
+  pinModeRef.current = pinMode;
+  onMapPinSelectRef.current = onMapPinSelect;
+  onPinDragRef.current = onPinDrag;
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -251,8 +270,17 @@ export function BengaluruMap({
         layout: { 'line-join': 'round', 'line-cap': 'round' },
       });
 
-      // Popup on station click
+      // Click anywhere on map when pinMode is active
+      map.on('click', (e) => {
+        const mode = pinModeRef.current;
+        if (mode !== 'none' && onMapPinSelectRef.current) {
+          onMapPinSelectRef.current({ lat: e.lngLat.lat, lng: e.lngLat.lng }, mode);
+        }
+      });
+
+      // Popup on station click (ignored while dropping a custom pin)
       map.on('click', 'metro-stations-dot', (e) => {
+        if (pinModeRef.current !== 'none') return;
         const feat = e.features?.[0];
         if (!feat || feat.geometry.type !== 'Point') return;
         const coords = feat.geometry.coordinates as [number, number];
@@ -268,10 +296,12 @@ export function BengaluruMap({
       });
 
       map.on('mouseenter', 'metro-stations-dot', () => {
-        map.getCanvas().style.cursor = 'pointer';
+        if (pinModeRef.current === 'none') {
+          map.getCanvas().style.cursor = 'pointer';
+        }
       });
       map.on('mouseleave', 'metro-stations-dot', () => {
-        map.getCanvas().style.cursor = '';
+        map.getCanvas().style.cursor = pinModeRef.current !== 'none' ? 'crosshair' : '';
       });
 
       setMapReady(true);
@@ -296,6 +326,20 @@ export function BengaluruMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Update cursor + Escape cancel when pinMode changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map) {
+      map.getCanvas().style.cursor = pinMode !== 'none' ? 'crosshair' : '';
+    }
+    if (pinMode === 'none') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onChangePinMode?.('none');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pinMode, onChangePinMode]);
+
   // Toggle background metro visibility
   useEffect(() => {
     const map = mapRef.current;
@@ -306,7 +350,7 @@ export function BengaluruMap({
     });
   }, [showMetroLayer, mapReady]);
 
-  // Update active route geometry, markers, and fit bounds
+  // Update active route geometry, draggable markers, and fit bounds
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -320,20 +364,40 @@ export function BengaluruMap({
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
 
-    // Origin & Destination markers
+    const canDrag = Boolean(onPinDragRef.current);
+
+    // Origin & Destination markers (draggable for doorstep precision)
+    const originEl = createPinEl(origin.shortName, '#10b981', 'rgba(16,185,129,0.28)');
+    originEl.title = canDrag ? 'Drag to move Pickup pin' : origin.shortName;
     const originMarker = new maplibregl.Marker({
-      element: createPinEl(origin.shortName, '#10b981', 'rgba(16,185,129,0.28)'),
+      element: originEl,
       anchor: 'bottom',
+      draggable: canDrag,
     })
       .setLngLat([origin.lng, origin.lat])
       .addTo(map);
+    if (canDrag) {
+      originMarker.on('dragend', () => {
+        const ll = originMarker.getLngLat();
+        onPinDragRef.current?.({ lat: ll.lat, lng: ll.lng }, 'origin');
+      });
+    }
 
+    const destEl = createPinEl(destination.shortName, '#a855f7', 'rgba(168,85,247,0.32)');
+    destEl.title = canDrag ? 'Drag to move Drop pin' : destination.shortName;
     const destMarker = new maplibregl.Marker({
-      element: createPinEl(destination.shortName, '#a855f7', 'rgba(168,85,247,0.32)'),
+      element: destEl,
       anchor: 'bottom',
+      draggable: canDrag,
     })
       .setLngLat([destination.lng, destination.lat])
       .addTo(map);
+    if (canDrag) {
+      destMarker.on('dragend', () => {
+        const ll = destMarker.getLngLat();
+        onPinDragRef.current?.({ lat: ll.lat, lng: ll.lng }, 'destination');
+      });
+    }
 
     markersRef.current.push(originMarker, destMarker);
 
@@ -412,7 +476,40 @@ export function BengaluruMap({
             <span>{selectedOption.title}</span>
           </div>
         )}
+
+        {isGeocodingPin && (
+          <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-sky-400/35 bg-[#090c15]/90 px-3 py-1.5 text-[11px] font-medium text-sky-200 backdrop-blur-md">
+            <Loader2 className="h-3 w-3 animate-spin" />
+            <span>Resolving address…</span>
+          </div>
+        )}
       </div>
+
+      {/* Active Pin-Drop Banner */}
+      {pinMode !== 'none' && (
+        <div className="pointer-events-auto absolute left-1/2 top-14 -translate-x-1/2 z-10 flex items-center gap-2 rounded-full border border-white/20 bg-[#0b0e18]/95 px-3.5 py-2 text-xs font-medium text-white shadow-2xl backdrop-blur-xl">
+          <span
+            className={`h-2 w-2 rounded-full animate-pulse ${
+              pinMode === 'origin' ? 'bg-emerald-400' : 'bg-purple-400'
+            }`}
+          />
+          <span>
+            Click map to drop{' '}
+            <strong className={pinMode === 'origin' ? 'text-emerald-300' : 'text-purple-300'}>
+              {pinMode === 'origin' ? 'Pickup' : 'Drop'}
+            </strong>{' '}
+            pin
+          </span>
+          <button
+            type="button"
+            onClick={() => onChangePinMode?.('none')}
+            className="ml-1 rounded-full p-0.5 text-zinc-400 hover:bg-white/10 hover:text-white cursor-pointer"
+            aria-label="Cancel pin placement"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Top-right controls */}
       <div className="absolute right-3 top-3 flex flex-col gap-1.5">
@@ -436,9 +533,39 @@ export function BengaluruMap({
         >
           <LocateFixed className="h-4 w-4" />
         </button>
+
+        {onChangePinMode && (
+          <>
+            <div className="h-px bg-white/10 my-0.5" />
+            <button
+              type="button"
+              onClick={() => onChangePinMode(pinMode === 'origin' ? 'none' : 'origin')}
+              title="Drop Pickup pin on map"
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border backdrop-blur-md transition cursor-pointer ${
+                pinMode === 'origin'
+                  ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100 shadow-[0_0_16px_rgba(16,185,129,0.4)]'
+                  : 'border-emerald-400/25 bg-[#090c15]/85 text-emerald-300 hover:bg-emerald-500/15'
+              }`}
+            >
+              <MapPinPlus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangePinMode(pinMode === 'destination' ? 'none' : 'destination')}
+              title="Drop Destination pin on map"
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border backdrop-blur-md transition cursor-pointer ${
+                pinMode === 'destination'
+                  ? 'border-purple-400 bg-purple-500/25 text-purple-100 shadow-[0_0_16px_rgba(168,85,247,0.4)]'
+                  : 'border-purple-400/25 bg-[#090c15]/85 text-purple-300 hover:bg-purple-500/15'
+              }`}
+            >
+              <MapPinPlus className="h-4 w-4" />
+            </button>
+          </>
+        )}
       </div>
 
-      {/* Bottom-left Namma Metro legend */}
+      {/* Bottom-left Namma Metro + Mode legend */}
       <div className="pointer-events-auto absolute bottom-3 left-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-[#090c15]/85 px-3 py-2 text-[10px] font-medium text-zinc-300 backdrop-blur-md">
         <span className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-[#a855f7]" />
@@ -460,6 +587,14 @@ export function BengaluruMap({
         <span className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-[#f43f5e]" />
           Cab
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-[#22d3ee]" />
+          Own Bike
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-[#f97316]" />
+          Own Car
         </span>
       </div>
     </div>

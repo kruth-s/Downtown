@@ -154,6 +154,10 @@ export function ParetoLabView({
                 <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
                 Direct
               </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-cyan-400" />
+                My Vehicle
+              </span>
             </div>
           </div>
 
@@ -207,7 +211,13 @@ export function ParetoLabView({
                   {scatterData.map((entry) => (
                     <Cell
                       key={entry.id}
-                      fill={entry.kind === 'hybrid' ? '#10b981' : '#f43f5e'}
+                      fill={
+                        entry.kind === 'hybrid'
+                          ? '#10b981'
+                          : entry.kind === 'personal'
+                          ? '#22d3ee'
+                          : '#f43f5e'
+                      }
                       stroke={entry.isPareto ? '#fef08a' : 'rgba(255,255,255,0.2)'}
                       strokeWidth={entry.isPareto ? 2.5 : 1}
                       fillOpacity={0.85}
@@ -329,8 +339,20 @@ export function ParetoLabView({
                   <td className="px-5 py-3 font-mono text-zinc-400">#{idx + 1}</td>
                   <td className="px-4 py-3 font-semibold text-white">{opt.title}</td>
                   <td className="px-4 py-3">
-                    <SpellBadge variant={opt.kind === 'hybrid' ? 'emerald' : 'rose'}>
-                      {opt.kind === 'hybrid' ? 'Split-Mode' : 'Direct'}
+                    <SpellBadge
+                      variant={
+                        opt.kind === 'hybrid'
+                          ? 'emerald'
+                          : opt.kind === 'personal'
+                          ? 'sky'
+                          : 'rose'
+                      }
+                    >
+                      {opt.kind === 'hybrid'
+                        ? 'Split-Mode'
+                        : opt.kind === 'personal'
+                        ? 'My Vehicle'
+                        : 'Direct'}
                     </SpellBadge>
                   </td>
                   <td className="px-4 py-3 text-right font-mono text-white">{formatINR(opt.totalCostINR)}</td>

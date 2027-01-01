@@ -55,8 +55,18 @@ export function BookingHandoffModal({
             <div className="flex items-start justify-between border-b border-white/10 bg-gradient-to-r from-violet-500/12 via-emerald-500/10 to-transparent p-5">
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <SpellBadge variant={option.kind === 'hybrid' ? 'emerald' : 'purple'}>
-                    Zero-Payment Deep-Link Handoff
+                  <SpellBadge
+                    variant={
+                      option.kind === 'hybrid'
+                        ? 'emerald'
+                        : option.kind === 'personal'
+                        ? 'sky'
+                        : 'purple'
+                    }
+                  >
+                    {option.kind === 'personal'
+                      ? 'Personal Vehicle · Google Maps'
+                      : 'Zero-Payment Deep-Link Handoff'}
                   </SpellBadge>
                 </div>
                 <h3 className="font-display text-lg font-bold text-white">{option.title}</h3>
@@ -120,6 +130,13 @@ export function BookingHandoffModal({
                     </div>
                   </div>
 
+                  {/* Personal vehicle fuel + parking breakdown */}
+                  {leg.apiSource === 'personal' && leg.notes && (
+                    <div className="rounded-xl border border-cyan-400/20 bg-cyan-500/[0.08] px-3 py-2 text-[11px] text-cyan-100">
+                      {leg.notes}
+                    </div>
+                  )}
+
                   {/* Metro Coach & Exit-Gate Optimizer Card */}
                   {leg.coachHint && (
                     <CoachExitCard hint={leg.coachHint} lineColor={leg.lineColor} />
@@ -131,7 +148,7 @@ export function BookingHandoffModal({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <CopyButton text={leg.deepLink} label="Copy URI" />
+                    <CopyButton text={leg.deepLink} label={leg.apiSource === 'personal' ? 'Copy Link' : 'Copy URI'} />
                     <a
                       href={leg.webFallbackUrl}
                       target="_blank"
@@ -148,6 +165,8 @@ export function BookingHandoffModal({
                           ? 'Open BMRCL Planner'
                           : leg.mode === 'walk'
                           ? 'Open Walking Route'
+                          : leg.apiSource === 'personal'
+                          ? 'Open Google Maps'
                           : `Open ${leg.providerLabel.split(' ')[0]}`}
                       </span>
                     </a>

@@ -10,7 +10,6 @@ import {
   Compass,
   Leaf,
   LineChart,
-  MapPin,
   Radio,
   Search,
   ShieldCheck,
@@ -28,11 +27,14 @@ import { CatchTrainView } from '@/components/CatchTrainView';
 import { CoachExitCard } from '@/components/CoachExitCard';
 import { BengaluruMap } from '@/components/map/BengaluruMap';
 import { LiveMetroView } from '@/components/LiveMetroView';
+import { LocationPicker } from '@/components/LocationPicker';
 import { MetroFlipView } from '@/components/MetroFlipView';
 import { ParetoLabView } from '@/components/ParetoLabView';
+import { PersonalVehiclePanel } from '@/components/PersonalVehiclePanel';
 import { RouteCard } from '@/components/RouteCard';
 import { TechParksView } from '@/components/TechParksView';
 import { TransitTwin3DView } from '@/components/TransitTwin3DView';
+import type { MapPinMode } from '@/components/map/BengaluruMap';
 import { CommandPalette, SegmentedTabs, type TabItem } from '@/components/ui/PlanesUI';
 import { ShaderBackground } from '@/components/ui/ShaderBackground';
 import {
@@ -46,11 +48,14 @@ import {
   SpellBadge,
 } from '@/components/ui/SpellUI';
 import {
+  DEFAULT_PERSONAL_VEHICLE,
   DEFAULT_RATE_CARD,
   FEATURED_CORRIDORS,
   PLACES,
+  getParkingFeeForPlace,
   getPlaceById,
 } from '@/data/bengaluruData';
+import { createFallbackPinPlace, reverseGeocodeBengaluru } from '@/lib/geocodingService';
 import { fetchRoadRoute, type RoadRouteResult } from '@/lib/osrmService';
 import { computeCommuteOptions } from '@/lib/routingEngine';
 import {
@@ -62,6 +67,7 @@ import { cn, formatCO2, formatINR, formatMin } from '@/lib/utils';
 import type {
   CommuteOption,
   ParetoWeights,
+  PersonalVehicleConfig,
   Place,
   RateCard,
   WeatherCondition,
@@ -90,13 +96,39 @@ const WEATHER_PRESETS: { id: WeatherCondition; label: string }[] = [
   { id: 'peak-rush', label: 'ORR Rush' },
 ];
 
+const PV_STORAGE_KEY = 'nammasplit:personalVehicle';
+
+function loadInitialPersonalVehicle(): PersonalVehicleConfig {
+  try {
+    const raw = window.localStorage.getItem(PV_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<PersonalVehicleConfig>;
+      return { ...DEFAULT_PERSONAL_VEHICLE, ...parsed };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  const destParking = getParkingFeeForPlace('tp-ecospace');
+  return {
+    ...DEFAULT_PERSONAL_VEHICLE,
+    bikeParkingINR: destParking.bikeINR,
+    carParkingINR: destParking.carINR,
+  };
+}
+
 export default function App() {
   const [originId, setOriginId] = useState('nb-koramangala');
   const [destId, setDestId] = useState('tp-ecospace');
+  const [customPlaces, setCustomPlaces] = useState<Record<string, Place>>({});
+  const [pinMode, setPinMode] = useState<MapPinMode>('none');
+  const [isGeocodingPin, setIsGeocodingPin] = useState(false);
   const [hour, setHour] = useState(18);
   const [condition, setCondition] = useState<WeatherCondition>('live');
   const [liveWeather, setLiveWeather] = useState<WeatherState>(INITIAL_WEATHER);
   const [rateCard, setRateCard] = useState<RateCard>(DEFAULT_RATE_CARD);
+  const [personalVehicle, setPersonalVehicle] = useState<PersonalVehicleConfig>(
+    loadInitialPersonalVehicle
+  );
   const [weights, setWeights] = useState<ParetoWeights>({
     cost: 65,
     time: 65,
@@ -111,15 +143,43 @@ export default function App() {
     return 'compare';
   });
   const [selectedRouteId, setSelectedRouteId] = useState<string>('opt-hybrid-fast');
-  const [filterKind, setFilterKind] = useState<'all' | 'hybrid' | 'direct'>('all');
+  const [filterKind, setFilterKind] = useState<'all' | 'hybrid' | 'direct' | 'personal'>('all');
   const [handoffOption, setHandoffOption] = useState<CommuteOption | null>(null);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [roadRoute, setRoadRoute] = useState<RoadRouteResult | null>(null);
 
   const workspaceRef = useRef<HTMLDivElement | null>(null);
+  const prevDestIdRef = useRef(destId);
 
-  const origin = useMemo(() => getPlaceById(originId), [originId]);
-  const destination = useMemo(() => getPlaceById(destId), [destId]);
+  const origin = useMemo(
+    () => customPlaces[originId] ?? getPlaceById(originId),
+    [customPlaces, originId]
+  );
+  const destination = useMemo(
+    () => customPlaces[destId] ?? getPlaceById(destId),
+    [customPlaces, destId]
+  );
+
+  // Persist personal vehicle settings locally
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PV_STORAGE_KEY, JSON.stringify(personalVehicle));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [personalVehicle]);
+
+  // Suggest destination tech-park average parking fee whenever destination changes
+  useEffect(() => {
+    if (prevDestIdRef.current === destId) return;
+    prevDestIdRef.current = destId;
+    const fee = getParkingFeeForPlace(destId);
+    setPersonalVehicle((prev) => ({
+      ...prev,
+      bikeParkingINR: fee.bikeINR,
+      carParkingINR: fee.carINR,
+    }));
+  }, [destId]);
 
   const weather = useMemo<WeatherState>(() => {
     if (condition === 'live') return liveWeather;
@@ -169,6 +229,7 @@ export default function App() {
         hour,
         rateCard,
         weights,
+        personalVehicle,
         roadOverride: roadRoute
           ? {
               distanceKm: roadRoute.distanceKm,
@@ -177,7 +238,7 @@ export default function App() {
             }
           : undefined,
       }),
-    [origin, destination, weather, hour, rateCard, weights, roadRoute]
+    [origin, destination, weather, hour, rateCard, weights, personalVehicle, roadRoute]
   );
 
   // Keep selected option valid
@@ -193,6 +254,8 @@ export default function App() {
 
   // Hero highlight metrics (Best Hybrid vs Direct Uber Cab)
   const cabRef = useMemo(() => options.find((o) => o.id === 'opt-uber-go'), [options]);
+  const ownCarOpt = useMemo(() => options.find((o) => o.id === 'opt-own-car'), [options]);
+  const ownBikeOpt = useMemo(() => options.find((o) => o.id === 'opt-own-bike'), [options]);
   const bestHybrid = useMemo(
     () =>
       options
@@ -214,7 +277,15 @@ export default function App() {
     return FEATURED_CORRIDORS.map((c) => {
       const o = getPlaceById(c.originId);
       const d = getPlaceById(c.destId);
-      const list = computeCommuteOptions({ origin: o, destination: d, weather, hour, rateCard, weights });
+      const list = computeCommuteOptions({
+        origin: o,
+        destination: d,
+        weather,
+        hour,
+        rateCard,
+        weights,
+        personalVehicle,
+      });
       const cab = list.find((x) => x.id === 'opt-uber-go');
       const hy = list.filter((x) => x.kind === 'hybrid').sort((a, b) => a.totalCostINR - b.totalCostINR)[0];
       const save = cab && hy ? Math.max(0, cab.totalCostINR - hy.totalCostINR) : 0;
@@ -236,7 +307,48 @@ export default function App() {
         </button>
       );
     });
-  }, [weather, hour, rateCard, weights]);
+  }, [weather, hour, rateCard, weights, personalVehicle]);
+
+  const handleSelectOriginPlace = (place: Place) => {
+    if (place.isCustom) {
+      setCustomPlaces((prev) => ({ ...prev, [place.id]: place }));
+    }
+    setOriginId(place.id);
+    setPinMode('none');
+  };
+
+  const handleSelectDestPlace = (place: Place) => {
+    if (place.isCustom) {
+      setCustomPlaces((prev) => ({ ...prev, [place.id]: place }));
+    }
+    setDestId(place.id);
+    setPinMode('none');
+  };
+
+  const handleMapPin = (coords: { lat: number; lng: number }, target: 'origin' | 'destination') => {
+    const tempPin = createFallbackPinPlace(coords.lat, coords.lng, target);
+    setCustomPlaces((prev) => ({ ...prev, [tempPin.id]: tempPin }));
+    if (target === 'origin') setOriginId(tempPin.id);
+    else setDestId(tempPin.id);
+    setPinMode('none');
+
+    setIsGeocodingPin(true);
+    reverseGeocodeBengaluru(coords.lat, coords.lng, target)
+      .then((resolved) => {
+        setCustomPlaces((prev) => ({ ...prev, [resolved.id]: resolved }));
+        if (target === 'origin') setOriginId(resolved.id);
+        else setDestId(resolved.id);
+      })
+      .finally(() => setIsGeocodingPin(false));
+  };
+
+  const handleRequestPin = (target: 'origin' | 'destination') => {
+    setPinMode(target);
+    setActiveTab('compare');
+    setTimeout(() => {
+      workspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
+  };
 
   const handleSwap = () => {
     setOriginId(destId);
@@ -279,9 +391,6 @@ export default function App() {
     { id: 'techparks', label: 'Tech Parks', icon: <Building2 className="h-3.5 w-3.5" /> },
     { id: 'beckn', label: 'Beckn', icon: <Code2 className="h-3.5 w-3.5" /> },
   ];
-
-  const neighborhoods = PLACES.filter((p) => p.kind !== 'techpark');
-  const techParks = PLACES.filter((p) => p.kind === 'techpark');
 
   return (
     <div className="min-h-screen bg-[#05060a] text-zinc-100">
@@ -375,11 +484,13 @@ export default function App() {
       </header>
 
       {/* HERO SECTION with WebGL Shader Gradient + Spell UI LightRays & BlurReveal */}
-      <section className="relative overflow-hidden border-b border-white/[0.06] pb-10 pt-10 sm:pt-14">
-        <ShaderBackground isRaining={weather.isRaining} />
-        <LightRays />
+      <section className="relative border-b border-white/[0.06] pb-10 pt-10 sm:pt-14">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <ShaderBackground isRaining={weather.isRaining} />
+          <LightRays />
+        </div>
 
-        <div className="relative z-10 mx-auto max-w-[1440px] px-4 sm:px-6">
+        <div className="relative z-20 mx-auto max-w-[1440px] px-4 sm:px-6">
           <div className="mx-auto max-w-3xl text-center">
             <motion.div
               initial={{ opacity: 0, y: 8 }}
@@ -425,36 +536,20 @@ export default function App() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.44 }}
-            className="glass-panel mx-auto mt-8 max-w-5xl rounded-3xl p-4 sm:p-5"
+            className="glass-panel relative z-30 mx-auto mt-8 max-w-5xl rounded-3xl p-4 sm:p-5"
           >
             <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto_1fr_auto] md:items-end">
-              {/* Origin Select */}
-              <div>
-                <label className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
-                  <MapPin className="h-3 w-3" />
-                  Pickup Neighborhood
-                </label>
-                <select
-                  value={originId}
-                  onChange={(e) => setOriginId(e.target.value)}
-                  className="w-full rounded-xl border border-white/12 bg-[#0a0d16]/90 px-3.5 py-2.5 text-sm font-medium text-white focus:border-emerald-400/60 focus:outline-none"
-                >
-                  <optgroup label="Neighborhoods & Hubs">
-                    {neighborhoods.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.shortName} — {p.area}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Tech Parks">
-                    {techParks.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.shortName} — {p.area}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-              </div>
+              {/* Origin Picker (Presets + OSM Search + Map Pin) */}
+              <LocationPicker
+                label="Pickup Location"
+                accent="emerald"
+                selectedPlace={origin}
+                presets={PLACES}
+                groupOrder="neighborhood-first"
+                isPinActive={pinMode === 'origin'}
+                onSelect={handleSelectOriginPlace}
+                onRequestPin={() => handleRequestPin('origin')}
+              />
 
               {/* Swap button */}
               <button
@@ -466,33 +561,17 @@ export default function App() {
                 <ArrowLeftRight className="h-4 w-4" />
               </button>
 
-              {/* Destination Select */}
-              <div>
-                <label className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-purple-300">
-                  <Building2 className="h-3 w-3" />
-                  Destination Tech Park / Area
-                </label>
-                <select
-                  value={destId}
-                  onChange={(e) => setDestId(e.target.value)}
-                  className="w-full rounded-xl border border-white/12 bg-[#0a0d16]/90 px-3.5 py-2.5 text-sm font-medium text-white focus:border-purple-400/60 focus:outline-none"
-                >
-                  <optgroup label="Tech Parks">
-                    {techParks.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.shortName} — {p.area}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Neighborhoods & Hubs">
-                    {neighborhoods.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.shortName} — {p.area}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-              </div>
+              {/* Destination Picker (Presets + OSM Search + Map Pin) */}
+              <LocationPicker
+                label="Destination Tech Park / Area"
+                accent="purple"
+                selectedPlace={destination}
+                presets={PLACES}
+                groupOrder="techpark-first"
+                isPinActive={pinMode === 'destination'}
+                onSelect={handleSelectDestPlace}
+                onRequestPin={() => handleRequestPin('destination')}
+              />
 
               {/* CTA Buttons */}
               <div className="flex items-center gap-2">
@@ -671,24 +750,41 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      {(['all', 'hybrid', 'direct'] as const).map((k) => (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(['all', 'hybrid', 'direct', 'personal'] as const).map((k) => (
                         <button
                           key={k}
                           type="button"
                           onClick={() => setFilterKind(k)}
                           className={cn(
-                            'flex-1 rounded-xl py-1.5 text-xs font-medium transition cursor-pointer border',
+                            'flex-1 rounded-xl py-1.5 px-2 text-xs font-medium transition cursor-pointer border whitespace-nowrap',
                             filterKind === k
                               ? 'border-white/20 bg-white/[0.1] text-white'
                               : 'border-transparent bg-transparent text-zinc-400 hover:text-zinc-200'
                           )}
                         >
-                          {k === 'all' ? `All (${options.length})` : k === 'hybrid' ? 'Metro Split' : 'Direct Rides'}
+                          {k === 'all'
+                            ? `All (${options.length})`
+                            : k === 'hybrid'
+                            ? 'Metro Split'
+                            : k === 'personal'
+                            ? 'My Vehicle'
+                            : 'Direct Rides'}
                         </button>
                       ))}
                     </div>
                   </div>
+
+                  {/* Personal Bike / Car Fuel + Parking Panel */}
+                  <PersonalVehiclePanel
+                    config={personalVehicle}
+                    onChange={setPersonalVehicle}
+                    destination={destination}
+                    bestHybrid={bestHybrid}
+                    ownCar={ownCarOpt}
+                    ownBike={ownBikeOpt}
+                    isRaining={weather.isRaining}
+                  />
 
                   {/* Route Cards Stack */}
                   <div className="space-y-3">
@@ -702,6 +798,11 @@ export default function App() {
                         onBook={() => setHandoffOption(opt)}
                       />
                     ))}
+                    {filterKind === 'personal' && filteredOptions.length === 0 && (
+                      <div className="glass-card rounded-2xl p-5 text-center text-xs text-zinc-400">
+                        Turn <strong className="text-cyan-300">My Vehicle</strong> on above to compare your own bike &amp; car with fuel + parking.
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -712,6 +813,11 @@ export default function App() {
                     destination={destination}
                     selectedOption={selectedOption}
                     roadSource={roadRoute?.source ?? 'estimated'}
+                    pinMode={pinMode}
+                    isGeocodingPin={isGeocodingPin}
+                    onChangePinMode={setPinMode}
+                    onMapPinSelect={handleMapPin}
+                    onPinDrag={handleMapPin}
                     className="h-[540px] lg:h-[650px] w-full shadow-2xl"
                   />
 
@@ -720,8 +826,20 @@ export default function App() {
                     <div className="space-y-3">
                       <div className="glass-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
                         <div className="flex items-center gap-3">
-                          <SpellBadge variant={selectedOption.kind === 'hybrid' ? 'emerald' : 'purple'}>
-                            {selectedOption.kind === 'hybrid' ? 'Hybrid Split' : 'Direct'}
+                          <SpellBadge
+                            variant={
+                              selectedOption.kind === 'hybrid'
+                                ? 'emerald'
+                                : selectedOption.kind === 'personal'
+                                ? 'sky'
+                                : 'purple'
+                            }
+                          >
+                            {selectedOption.kind === 'hybrid'
+                              ? 'Hybrid Split'
+                              : selectedOption.kind === 'personal'
+                              ? 'My Vehicle'
+                              : 'Direct'}
                           </SpellBadge>
                           <span className="font-semibold text-white">{selectedOption.title}</span>
                         </div>

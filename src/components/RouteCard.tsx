@@ -53,6 +53,8 @@ function tagVariant(tag: RouteTag): 'purple' | 'emerald' | 'amber' | 'rose' | 's
       return 'purple';
     case 'ONDC Direct':
       return 'amber';
+    case 'Own Vehicle':
+      return 'sky';
     default:
       return 'neutral';
   }
@@ -70,6 +72,7 @@ export function RouteCard({ option, selected, rank, onSelect, onBook }: RouteCar
   const [expanded, setExpanded] = useState(false);
 
   const isHybrid = option.kind === 'hybrid';
+  const isPersonal = option.kind === 'personal';
   const savings = option.savingsVsDirectCabINR ?? 0;
 
   return (
@@ -226,10 +229,12 @@ export function RouteCard({ option, selected, rank, onSelect, onBook }: RouteCar
                   'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer',
                   isHybrid
                     ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 hover:bg-emerald-500/30'
+                    : isPersonal
+                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/35 hover:bg-cyan-500/30'
                     : 'bg-violet-500/20 text-violet-200 border border-violet-400/35 hover:bg-violet-500/30'
                 )}
               >
-                <span>Handoff</span>
+                <span>{isPersonal ? 'Navigate' : 'Handoff'}</span>
                 <ExternalLink className="h-3 w-3" />
               </button>
             </div>
@@ -276,6 +281,11 @@ export function RouteCard({ option, selected, rank, onSelect, onBook }: RouteCar
                           <div className="text-[10px] text-zinc-500">{leg.durationMin}m</div>
                         </div>
                       </div>
+                      {leg.apiSource === 'personal' && leg.notes && (
+                        <div className="rounded-lg border border-cyan-400/15 bg-cyan-500/[0.06] px-2.5 py-1.5 text-[10px] text-cyan-100/90">
+                          {leg.notes}
+                        </div>
+                      )}
                       {leg.coachHint && (
                         <CoachExitCard hint={leg.coachHint} lineColor={leg.lineColor} compact />
                       )}

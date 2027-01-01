@@ -1,4 +1,11 @@
-import type { CalibrationSample, MetroLineId, MetroStation, Place, RateCard } from '@/types/commute';
+import type {
+  CalibrationSample,
+  MetroLineId,
+  MetroStation,
+  PersonalVehicleConfig,
+  Place,
+  RateCard,
+} from '@/types/commute';
 
 export const BENGALURU_CENTER: [number, number] = [77.605, 12.968];
 
@@ -408,6 +415,45 @@ export const DEFAULT_RATE_CARD: RateCard = {
   peakMultiplierCap: 1.95,
   rainBoostScale: 1.0,
 };
+
+export const DEFAULT_PERSONAL_VEHICLE: PersonalVehicleConfig = {
+  enabled: true,
+  fuelPricePerL: 102.9, // Bengaluru petrol reference ₹/L
+  bikeMileageKmpl: 42,
+  carMileageKmpl: 12,
+  bikeParkingINR: 30,
+  carParkingINR: 100,
+  evBike: false,
+  evCar: false,
+};
+
+export const TECH_PARK_PARKING_FEES: Record<
+  string,
+  { bikeINR: number; carINR: number; note: string }
+> = {
+  'tp-ecospace': { bikeINR: 40, carINR: 120, note: 'RMZ Ecospace MLCP day rate' },
+  'tp-manyata': { bikeINR: 30, carINR: 100, note: 'Manyata visitor / non-pass rate' },
+  'tp-itpl': { bikeINR: 25, carINR: 80, note: 'ITPL surface & basement parking' },
+  'tp-egl': { bikeINR: 40, carINR: 130, note: 'Embassy GolfLinks campus parking' },
+  'tp-bagmane': { bikeINR: 30, carINR: 90, note: 'Bagmane WTC multi-level parking' },
+  'tp-ecity': { bikeINR: 20, carINR: 60, note: 'Electronic City campus lot' },
+  'tp-rmz-infinity': { bikeINR: 35, carINR: 110, note: 'RMZ Infinity basement parking' },
+  'tp-wtc-orion': { bikeINR: 40, carINR: 120, note: 'WTC / Orion Mall parking slab' },
+};
+
+export function getParkingFeeForPlace(placeId: string): {
+  bikeINR: number;
+  carINR: number;
+  note: string;
+} {
+  return (
+    TECH_PARK_PARKING_FEES[placeId] ?? {
+      bikeINR: 20,
+      carINR: 60,
+      note: 'Estimated Bengaluru paid parking',
+    }
+  );
+}
 
 export const FEATURED_CORRIDORS: { originId: string; destId: string; label: string }[] = [
   { originId: 'nb-indiranagar', destId: 'tp-itpl', label: 'Indiranagar → ITPL' },

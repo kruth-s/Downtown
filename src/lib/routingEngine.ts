@@ -1,4 +1,4 @@
-import { METRO_LINE_META } from '@/data/bengaluruData';
+import { DEFAULT_PERSONAL_VEHICLE, METRO_LINE_META, getParkingFeeForPlace } from '@/data/bengaluruData';
 import { getCoachExitHint } from '@/data/stationExitData';
 import { findMetroPath, findNearestStations, haversineKm } from './metroGraph';
 import { getCachedOrEstimatedRoad } from './osrmService';
@@ -7,6 +7,7 @@ import type {
   CommuteOption,
   ModeType,
   ParetoWeights,
+  PersonalVehicleConfig,
   Place,
   ProviderId,
   RateCard,
@@ -69,6 +70,12 @@ export function buildDeepLink(
       return {
         deepLink: `https://mybmtc.karnataka.gov.in/`,
         webFallbackUrl: `https://mybmtc.karnataka.gov.in/`,
+      };
+    case 'own-bike':
+    case 'own-car':
+      return {
+        deepLink: `https://www.google.com/maps/dir/?api=1&origin=${fromLat.toFixed(5)},${fromLng.toFixed(5)}&destination=${toLat.toFixed(5)},${Number(toLng).toFixed(5)}&travelmode=driving`,
+        webFallbackUrl: `https://www.google.com/maps/dir/?api=1&origin=${fromLat},${fromLng}&destination=${toLat},${toLng}&travelmode=driving`,
       };
     default:
       return {
@@ -273,6 +280,7 @@ export function rankParetoOptions(options: CommuteOption[], weights: ParetoWeigh
     if (opt.id === greenest) tags.push('Greenest');
     if (opt.id === lowestSurge && opt.surgeRiskPct <= 20) tags.push('Surge-Proof');
     if (opt.primaryProvider === 'namma-yatri' && opt.kind === 'direct') tags.push('ONDC Direct');
+    if (opt.kind === 'personal') tags.push('Own Vehicle');
 
     return {
       ...opt,
@@ -292,9 +300,11 @@ export function computeCommuteOptions(params: {
   hour: number;
   rateCard: RateCard;
   weights: ParetoWeights;
+  personalVehicle?: PersonalVehicleConfig;
   roadOverride?: { distanceKm: number; baseDurationMin: number; geometry: [number, number][] };
 }): CommuteOption[] {
   const { origin, destination, weather, hour, rateCard, weights } = params;
+  const pv = params.personalVehicle ?? DEFAULT_PERSONAL_VEHICLE;
   const road =
     params.roadOverride ??
     getCachedOrEstimatedRoad([origin.lng, origin.lat], [destination.lng, destination.lat]);
@@ -697,6 +707,152 @@ export function computeCommuteOptions(params: {
     }
   }
 
+  // 6. Personal Vehicles (Own Bike & Own Car: Fuel/EV + Tech-Park Parking)
+  if (pv.enabled) {
+    const destParking = getParkingFeeForPlace(destination.id);
+    const carIdlePenalty = pv.evCar ? 1.0 : 1 + Math.max(0, congestionFactor - 1) * 0.25;
+    const bikeIdlePenalty = pv.evBike ? 1.0 : 1 + Math.max(0, congestionFactor - 1) * 0.12;
+
+    const carFuelCost = Math.round(
+      pv.evCar
+        ? d * 1.4
+        : (d / Math.max(4, pv.carMileageKmpl)) * pv.fuelPricePerL * carIdlePenalty
+    );
+    const carParkingCost = Math.max(0, Math.round(pv.carParkingINR));
+    const carTotalCost = carFuelCost + carParkingCost;
+    const carDuration = Math.max(6, Math.round(road.baseDurationMin * congestionFactor) + 4);
+    const carCo2 = Math.round(d * (pv.evCar ? 42 : 168));
+    const carLinks = buildDeepLink(
+      'own-car',
+      origin.lat,
+      origin.lng,
+      origin.shortName,
+      destination.lat,
+      destination.lng,
+      destination.shortName
+    );
+    options.push({
+      id: 'opt-own-car',
+      kind: 'personal',
+      title: pv.evCar ? 'Own Car (EV)' : 'Own Car',
+      subtitle: `${pv.evCar ? 'Charging' : 'Fuel'} ₹${carFuelCost} + Parking ₹${carParkingCost} · ${destParking.note}`,
+      primaryProvider: 'own-car',
+      legs: [
+        {
+          id: 'leg-own-car',
+          provider: 'own-car',
+          providerLabel: pv.evCar ? 'Own Car (EV)' : 'Own Car (Petrol)',
+          mode: 'cab',
+          label: 'Drive + Park',
+          fromName: origin.shortName,
+          toName: destination.shortName,
+          fromCoords: [origin.lng, origin.lat],
+          toCoords: [destination.lng, destination.lat],
+          distanceKm: d,
+          durationMin: carDuration,
+          costINR: carTotalCost,
+          baseFareINR: carTotalCost,
+          surgeMultiplier: 1.0,
+          co2Grams: carCo2,
+          lineColor: '#f97316',
+          geometry: road.geometry,
+          deepLink: carLinks.deepLink,
+          webFallbackUrl: carLinks.webFallbackUrl,
+          apiSource: 'personal',
+          notes: pv.evCar
+            ? `EV charging ₹${carFuelCost} (₹1.4/km) + ₹${carParkingCost} parking + 4m MLCP entry.`
+            : `Petrol ₹${carFuelCost} (${pv.carMileageKmpl} km/L @ ₹${pv.fuelPricePerL}/L incl. traffic idling) + ₹${carParkingCost} parking + 4m MLCP entry.`,
+        },
+      ],
+      totalDistanceKm: d,
+      totalDurationMin: carDuration,
+      totalCostINR: carTotalCost,
+      baseCostINR: carTotalCost,
+      surgeExtraINR: 0,
+      fuelCostINR: carFuelCost,
+      parkingCostINR: carParkingCost,
+      avgSurgeMultiplier: 1.0,
+      totalCo2Grams: carCo2,
+      surgeRiskPct: 8,
+      reliabilityScore: weather.isRaining ? 78 : 82,
+      paretoScore: 0,
+      isParetoOptimal: false,
+      tags: [],
+      apiBadge: 'Personal Fuel + Parking',
+    });
+
+    const bikeFuelCost = Math.round(
+      pv.evBike
+        ? d * 0.35
+        : (d / Math.max(10, pv.bikeMileageKmpl)) * pv.fuelPricePerL * bikeIdlePenalty
+    );
+    const bikeParkingCost = Math.max(0, Math.round(pv.bikeParkingINR));
+    const bikeTotalCost = bikeFuelCost + bikeParkingCost;
+    const bikeDuration = Math.max(
+      5,
+      Math.round(road.baseDurationMin * congestionFactor * (weather.rainMmPerHr >= 5 ? 0.94 : 0.72)) + 2
+    );
+    const bikeCo2 = Math.round(d * (pv.evBike ? 14 : 48));
+    const bikeLinks = buildDeepLink(
+      'own-bike',
+      origin.lat,
+      origin.lng,
+      origin.shortName,
+      destination.lat,
+      destination.lng,
+      destination.shortName
+    );
+    options.push({
+      id: 'opt-own-bike',
+      kind: 'personal',
+      title: pv.evBike ? 'Own Bike (EV)' : 'Own Bike',
+      subtitle: `${pv.evBike ? 'Charging' : 'Fuel'} ₹${bikeFuelCost} + Parking ₹${bikeParkingCost}${weather.isRaining ? ' · Rain exposure' : ' · Filters traffic'}`,
+      primaryProvider: 'own-bike',
+      legs: [
+        {
+          id: 'leg-own-bike',
+          provider: 'own-bike',
+          providerLabel: pv.evBike ? 'Own Two-Wheeler (EV)' : 'Own Two-Wheeler',
+          mode: 'bike',
+          label: 'Ride + Park',
+          fromName: origin.shortName,
+          toName: destination.shortName,
+          fromCoords: [origin.lng, origin.lat],
+          toCoords: [destination.lng, destination.lat],
+          distanceKm: d,
+          durationMin: bikeDuration,
+          costINR: bikeTotalCost,
+          baseFareINR: bikeTotalCost,
+          surgeMultiplier: 1.0,
+          co2Grams: bikeCo2,
+          lineColor: '#22d3ee',
+          geometry: road.geometry,
+          deepLink: bikeLinks.deepLink,
+          webFallbackUrl: bikeLinks.webFallbackUrl,
+          apiSource: 'personal',
+          notes: pv.evBike
+            ? `EV charging ₹${bikeFuelCost} (₹0.35/km) + ₹${bikeParkingCost} parking + 2m bay park.`
+            : `Petrol ₹${bikeFuelCost} (${pv.bikeMileageKmpl} km/L @ ₹${pv.fuelPricePerL}/L incl. traffic idling) + ₹${bikeParkingCost} parking + 2m bay park.`,
+        },
+      ],
+      totalDistanceKm: d,
+      totalDurationMin: bikeDuration,
+      totalCostINR: bikeTotalCost,
+      baseCostINR: bikeTotalCost,
+      surgeExtraINR: 0,
+      fuelCostINR: bikeFuelCost,
+      parkingCostINR: bikeParkingCost,
+      avgSurgeMultiplier: 1.0,
+      totalCo2Grams: bikeCo2,
+      surgeRiskPct: weather.isRaining ? 24 : 6,
+      reliabilityScore: weather.isRaining ? 56 : 86,
+      paretoScore: 0,
+      isParetoOptimal: false,
+      tags: [],
+      apiBadge: 'Personal Fuel + Parking',
+    });
+  }
+
   // Compute comparison deltas vs Direct Uber Go Cab
   const refCab = options.find((o) => o.id === 'opt-uber-go') ?? options[0];
   const withDeltas = options.map((opt) => ({
@@ -721,6 +877,7 @@ export function computeHourlyForecast(params: {
   weather: WeatherState;
   rateCard: RateCard;
   weights: ParetoWeights;
+  personalVehicle?: PersonalVehicleConfig;
 }) {
   const hours = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
   return hours.map((h) => {

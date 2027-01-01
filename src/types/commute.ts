@@ -1,4 +1,4 @@
-export type LocationKind = 'neighborhood' | 'techpark' | 'hub';
+export type LocationKind = 'neighborhood' | 'techpark' | 'hub' | 'custom';
 
 export interface Place {
   id: string;
@@ -11,6 +11,7 @@ export interface Place {
   tagline?: string;
   companies?: string[];
   avgDailyCommuters?: string;
+  isCustom?: boolean;
 }
 
 export type MetroLineId = 'purple' | 'green' | 'yellow';
@@ -32,7 +33,9 @@ export type ProviderId =
   | 'rapido'
   | 'bmtc'
   | 'namma-metro'
-  | 'walk';
+  | 'walk'
+  | 'own-bike'
+  | 'own-car';
 
 export type ModeType = 'cab' | 'auto' | 'bike' | 'metro' | 'feeder' | 'walk';
 
@@ -71,7 +74,7 @@ export interface RouteLeg {
   geometry?: [number, number][]; // [lng, lat][]
   deepLink: string;
   webFallbackUrl: string;
-  apiSource: 'beckn-ondc' | 'rate-card' | 'bmrcl-slab' | 'bmtc-slab' | 'human';
+  apiSource: 'beckn-ondc' | 'rate-card' | 'bmrcl-slab' | 'bmtc-slab' | 'human' | 'personal';
   notes?: string;
 }
 
@@ -82,11 +85,12 @@ export type RouteTag =
   | 'Fastest'
   | 'Greenest'
   | 'Surge-Proof'
-  | 'ONDC Direct';
+  | 'ONDC Direct'
+  | 'Own Vehicle';
 
 export interface CommuteOption {
   id: string;
-  kind: 'direct' | 'hybrid';
+  kind: 'direct' | 'hybrid' | 'personal';
   title: string;
   subtitle: string;
   primaryProvider: ProviderId;
@@ -96,6 +100,8 @@ export interface CommuteOption {
   totalCostINR: number;
   baseCostINR: number;
   surgeExtraINR: number;
+  fuelCostINR?: number;
+  parkingCostINR?: number;
   avgSurgeMultiplier: number;
   totalCo2Grams: number;
   surgeRiskPct: number; // 0 - 100
@@ -106,7 +112,18 @@ export interface CommuteOption {
   savingsVsDirectCabINR?: number;
   timeDeltaVsDirectCabMin?: number;
   co2SavedVsDirectCabPct?: number;
-  apiBadge: 'ONDC / Beckn Sandbox' | 'Calibrated Rate Model' | 'Hybrid Multi-API';
+  apiBadge: 'ONDC / Beckn Sandbox' | 'Calibrated Rate Model' | 'Hybrid Multi-API' | 'Personal Fuel + Parking';
+}
+
+export interface PersonalVehicleConfig {
+  enabled: boolean;
+  fuelPricePerL: number;
+  bikeMileageKmpl: number;
+  carMileageKmpl: number;
+  bikeParkingINR: number;
+  carParkingINR: number;
+  evBike: boolean;
+  evCar: boolean;
 }
 
 export type WeatherCondition = 'live' | 'clear' | 'light-rain' | 'heavy-rain' | 'peak-rush';
