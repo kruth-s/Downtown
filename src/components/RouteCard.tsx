@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Footprints,
   Leaf,
+  Navigation,
   ShieldCheck,
   Sparkles,
   TrainFront,
@@ -66,9 +67,10 @@ interface RouteCardProps {
   rank: number;
   onSelect: () => void;
   onBook: () => void;
+  onStartTrip?: () => void;
 }
 
-export function RouteCard({ option, selected, rank, onSelect, onBook }: RouteCardProps) {
+export function RouteCard({ option, selected, rank, onSelect, onBook, onStartTrip }: RouteCardProps) {
   const [expanded, setExpanded] = useState(false);
 
   const isHybrid = option.kind === 'hybrid';
@@ -219,6 +221,20 @@ export function RouteCard({ option, selected, rank, onSelect, onBook }: RouteCar
               <span className="hidden sm:inline text-[10px] text-zinc-500">
                 {option.apiBadge}
               </span>
+              {onStartTrip && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onStartTrip();
+                  }}
+                  title="Start live step-by-step trip tracker"
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-2 py-1.5 text-[11px] font-bold text-emerald-200 transition hover:bg-emerald-500/25 cursor-pointer"
+                >
+                  <Navigation className="h-3 w-3" />
+                  <span>GO</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={(e) => {
