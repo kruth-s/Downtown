@@ -1,5 +1,4 @@
 import type {
-  CalibrationSample,
   MetroLineId,
   MetroStation,
   PersonalVehicleConfig,
@@ -464,28 +463,6 @@ export const FEATURED_CORRIDORS: { originId: string; destId: string; label: stri
   { originId: 'nb-malleshwaram', destId: 'tp-egl', label: 'Malleshwaram → EGL' },
   { originId: 'nb-btm', destId: 'tp-ecity', label: 'BTM → Electronic City' },
   { originId: 'nb-jpnagar', destId: 'tp-wtc-orion', label: 'JP Nagar → WTC Orion' },
-];
-
-// Realistic student-collected style baseline observations for the Fare Calibration Lab
-export const SEED_CALIBRATION_SAMPLES: CalibrationSample[] = [
-  { id: 'c1', routeLabel: 'Indiranagar → ITPL', provider: 'uber', mode: 'cab', distanceKm: 13.8, hour: 9, rainMm: 0, observedFareINR: 438, predictedFareINR: 421, timestamp: 'Mon 09:14' },
-  { id: 'c2', routeLabel: 'Indiranagar → ITPL', provider: 'ola', mode: 'cab', distanceKm: 13.8, hour: 14, rainMm: 0, observedFareINR: 312, predictedFareINR: 325, timestamp: 'Tue 14:20' },
-  { id: 'c3', routeLabel: 'Koramangala → Ecospace', provider: 'uber', mode: 'cab', distanceKm: 8.4, hour: 18, rainMm: 6.2, observedFareINR: 412, predictedFareINR: 394, timestamp: 'Wed 18:45' },
-  { id: 'c4', routeLabel: 'Koramangala → Ecospace', provider: 'namma-yatri', mode: 'auto', distanceKm: 8.4, hour: 10, rainMm: 0, observedFareINR: 185, predictedFareINR: 179, timestamp: 'Thu 10:05' },
-  { id: 'c5', routeLabel: 'Koramangala → Ecospace', provider: 'rapido', mode: 'bike', distanceKm: 8.4, hour: 9, rainMm: 0, observedFareINR: 118, predictedFareINR: 112, timestamp: 'Fri 09:30' },
-  { id: 'c6', routeLabel: 'Jayanagar → E-City', provider: 'uber', mode: 'cab', distanceKm: 15.2, hour: 8, rainMm: 0, observedFareINR: 495, predictedFareINR: 472, timestamp: 'Mon 08:40' },
-  { id: 'c7', routeLabel: 'HSR → Ecospace', provider: 'ola', mode: 'auto', distanceKm: 6.1, hour: 19, rainMm: 3.4, observedFareINR: 196, predictedFareINR: 189, timestamp: 'Tue 19:15' },
-  { id: 'c8', routeLabel: 'MG Road → Bagmane WTC', provider: 'namma-yatri', mode: 'auto', distanceKm: 11.2, hour: 13, rainMm: 0, observedFareINR: 208, predictedFareINR: 202, timestamp: 'Wed 13:10' },
-  { id: 'c9', routeLabel: 'Hebbal → Manyata', provider: 'rapido', mode: 'bike', distanceKm: 3.9, hour: 10, rainMm: 0, observedFareINR: 58, predictedFareINR: 62, timestamp: 'Thu 09:50' },
-  { id: 'c10', routeLabel: 'Whitefield → RMZ Infinity', provider: 'uber', mode: 'cab', distanceKm: 12.6, hour: 18, rainMm: 8.0, observedFareINR: 540, predictedFareINR: 519, timestamp: 'Fri 18:22' },
-];
-
-export const MODEL_FEATURE_IMPORTANCE = [
-  { feature: 'Road Distance (OSRM km)', importance: 0.42, color: '#a855f7' },
-  { feature: 'Peak Hour Index (8:30–11, 17:30–21)', importance: 0.24, color: '#f59e0b' },
-  { feature: 'Open-Meteo Rain (mm/hr)', importance: 0.16, color: '#38bdf8' },
-  { feature: 'Route Tortuosity / Bottleneck', importance: 0.10, color: '#10b981' },
-  { feature: 'Day-of-Week Office Mandate', importance: 0.08, color: '#f472b6' },
 ];
 
 export function getPlaceById(id: string): Place {

@@ -118,6 +118,15 @@
   }
 }
 
+/* Hide horizontal scrollbars on mobile segmented tab bar */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Glass surfaces */
 .glass-panel {
   background: linear-gradient(180deg, rgba(16, 18, 28, 0.78) 0%, rgba(10, 12, 20, 0.86) 100%);

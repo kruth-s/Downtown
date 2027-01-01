@@ -22,12 +22,6 @@ const FRAG_SRC = `
   uniform vec2 u_mouse;
   uniform float u_rain;
 
-  vec3 hash33(vec3 p) {
-    p = fract(p * vec3(443.8975, 397.2973, 491.1871));
-    p += dot(p.zxy, p.yxz + 19.19);
-    return fract(vec3(p.x * p.y, p.z * p.x, p.y * p.z));
-  }
-
   float noise(vec2 p) {
     vec2 i = floor(p);
     vec2 f = fract(p);
@@ -101,6 +95,12 @@ export function ShaderBackground({ className, intensity = 1, isRaining = false }
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+
+    // Respect reduced motion preference to save GPU/battery
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setWebglOk(false);
+      return;
+    }
 
     const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
     if (!gl) {
@@ -177,9 +177,17 @@ export function ShaderBackground({ className, intensity = 1, isRaining = false }
     window.addEventListener('resize', resize);
 
     let rafId = 0;
+    let isVisible = true;
+    let isTabActive = !document.hidden;
     const start = performance.now();
 
+    const shouldRun = () => isVisible && isTabActive;
+
     const render = (now: number) => {
+      if (!shouldRun()) {
+        rafId = 0;
+        return;
+      }
       mouse.x += (mouse.tx - mouse.x) * 0.04;
       mouse.y += (mouse.ty - mouse.y) * 0.04;
       currentRain += (rainRef.current - currentRain) * 0.03;
@@ -192,10 +200,36 @@ export function ShaderBackground({ className, intensity = 1, isRaining = false }
       rafId = requestAnimationFrame(render);
     };
 
+    const resume = () => {
+      if (shouldRun() && rafId === 0) {
+        rafId = requestAnimationFrame(render);
+      }
+    };
+
+    const onVisibility = () => {
+      isTabActive = !document.hidden;
+      resume();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    const observer =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              isVisible = entries[0]?.isIntersecting ?? true;
+              resume();
+            },
+            { threshold: 0 }
+          )
+        : null;
+    observer?.observe(canvas);
+
     rafId = requestAnimationFrame(render);
 
     return () => {
       cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
+      observer?.disconnect();
       window.removeEventListener('pointermove', handleMove);
       window.removeEventListener('resize', resize);
       gl.deleteProgram(program);

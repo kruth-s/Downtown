@@ -159,16 +159,3 @@ export interface RateCard {
   peakMultiplierCap: number;
   rainBoostScale: number;
 }
-
-export interface CalibrationSample {
-  id: string;
-  routeLabel: string;
-  provider: 'uber' | 'ola' | 'rapido' | 'namma-yatri';
-  mode: 'cab' | 'auto' | 'bike';
-  distanceKm: number;
-  hour: number;
-  rainMm: number;
-  observedFareINR: number;
-  predictedFareINR: number;
-  timestamp: string;
-}
