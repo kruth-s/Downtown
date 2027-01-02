@@ -1,6 +1,15 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeftRight, Search, Sparkles, TrainFront } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Clock,
+  Loader2,
+  LocateFixed,
+  Search,
+  Sparkles,
+  TrainFront,
+} from 'lucide-react';
+import { QuickPlacesBar } from '@/components/features/QuickPlacesBar';
 import { LocationPicker } from '@/components/LocationPicker';
 import { ShaderBackground } from '@/components/ui/ShaderBackground';
 import {
@@ -15,6 +24,7 @@ import {
 } from '@/components/ui/SpellUI';
 import { FEATURED_CORRIDORS, PLACES, getPlaceById } from '@/data/bengaluruData';
 import { WEATHER_PRESETS } from '@/hooks/useCommuteState';
+import type { RecentTrip, SavedRoute } from '@/hooks/useSavedCommutes';
 import { computeCommuteOptions } from '@/lib/routingEngine';
 import { cn, formatINR } from '@/lib/utils';
 import type {
@@ -30,44 +40,76 @@ interface HeroPlannerProps {
   origin: Place;
   destination: Place;
   pinMode: 'none' | 'origin' | 'destination';
+  locatingGps: boolean;
   hour: number;
+  isLiveClock: boolean;
   condition: WeatherCondition;
   weather: WeatherState;
   peakProfile: { label: string; surgeBase: number };
   rateCard: RateCard;
   weights: ParetoWeights;
   personalVehicle: PersonalVehicleConfig;
+  home: Place | null;
+  work: Place | null;
+  savedRoutes: SavedRoute[];
+  recents: RecentTrip[];
+  isCurrentSaved: boolean;
   onSelectOrigin: (place: Place) => void;
   onSelectDest: (place: Place) => void;
   onRequestPin: (target: 'origin' | 'destination') => void;
+  onUseMyLocation: () => void;
   onSwap: () => void;
   onHourChange: (hour: number) => void;
+  onSyncNow: () => void;
   onConditionChange: (condition: WeatherCondition) => void;
   onCompare: () => void;
   onOpenCommand: () => void;
   onSelectCorridor: (originId: string, destId: string) => void;
+  onSetHome: () => void;
+  onSetWork: () => void;
+  onApplyHome: () => void;
+  onApplyWork: () => void;
+  onToggleSaveCurrent: () => void;
+  onLoadPair: (origin: Place, destination: Place) => void;
+  onRemoveSaved: (id: string) => void;
 }
 
 export function HeroPlanner({
   origin,
   destination,
   pinMode,
+  locatingGps,
   hour,
+  isLiveClock,
   condition,
   weather,
   peakProfile,
   rateCard,
   weights,
   personalVehicle,
+  home,
+  work,
+  savedRoutes,
+  recents,
+  isCurrentSaved,
   onSelectOrigin,
   onSelectDest,
   onRequestPin,
+  onUseMyLocation,
   onSwap,
   onHourChange,
+  onSyncNow,
   onConditionChange,
   onCompare,
   onOpenCommand,
   onSelectCorridor,
+  onSetHome,
+  onSetWork,
+  onApplyHome,
+  onApplyWork,
+  onToggleSaveCurrent,
+  onLoadPair,
+  onRemoveSaved,
 }: HeroPlannerProps) {
   const marqueeItems = useMemo(() => {
     return FEATURED_CORRIDORS.map((c) => {
@@ -158,16 +200,34 @@ export function HeroPlanner({
           className="glass-panel relative z-30 mx-auto mt-7 max-w-5xl rounded-2xl sm:rounded-3xl p-3.5 sm:p-5"
         >
           <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto_1fr_auto] md:items-end">
-            <LocationPicker
-              label="Pickup Location"
-              accent="emerald"
-              selectedPlace={origin}
-              presets={PLACES}
-              groupOrder="neighborhood-first"
-              isPinActive={pinMode === 'origin'}
-              onSelect={onSelectOrigin}
-              onRequestPin={() => onRequestPin('origin')}
-            />
+            <div className="flex items-end gap-1.5 min-w-0">
+              <div className="min-w-0 flex-1">
+                <LocationPicker
+                  label="Pickup Location"
+                  accent="emerald"
+                  selectedPlace={origin}
+                  presets={PLACES}
+                  groupOrder="neighborhood-first"
+                  isPinActive={pinMode === 'origin'}
+                  onSelect={onSelectOrigin}
+                  onRequestPin={() => onRequestPin('origin')}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={onUseMyLocation}
+                disabled={locatingGps}
+                title="Use my current GPS location"
+                aria-label="Use my current GPS location"
+                className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border border-emerald-400/25 bg-emerald-500/10 text-emerald-300 transition hover:border-emerald-400/55 hover:bg-emerald-500/20 disabled:opacity-60 cursor-pointer"
+              >
+                {locatingGps ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <LocateFixed className="h-4 w-4" />
+                )}
+              </button>
+            </div>
 
             <button
               type="button"
@@ -207,12 +267,23 @@ export function HeroPlanner({
 
           {/* Time + Weather Controls */}
           <div className="mt-4 flex flex-col gap-3 border-t border-white/[0.07] pt-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3 flex-1 min-w-0 sm:max-w-sm">
-              <span className="text-[11px] font-medium text-zinc-400 whitespace-nowrap">
-                Time:{' '}
-                <strong className="font-mono text-white">
-                  {String(hour).padStart(2, '0')}:00
-                </strong>
+            <div className="flex items-center gap-2.5 flex-1 min-w-0 sm:max-w-md">
+              <button
+                type="button"
+                onClick={onSyncNow}
+                title="Sync departure time to current IST hour"
+                className={cn(
+                  'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer',
+                  isLiveClock
+                    ? 'border-emerald-400/45 bg-emerald-500/20 text-emerald-200'
+                    : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:text-zinc-200'
+                )}
+              >
+                <Clock className="h-2.5 w-2.5" />
+                <span>{isLiveClock ? 'Now' : 'Sync'}</span>
+              </button>
+              <span className="whitespace-nowrap font-mono text-[11px] font-semibold text-white">
+                {String(hour).padStart(2, '0')}:00
               </span>
               <input
                 type="range"
@@ -252,6 +323,24 @@ export function HeroPlanner({
               ))}
             </div>
           </div>
+
+          {/* Saved Home / Work / Favorites / Recent Trips */}
+          <QuickPlacesBar
+            origin={origin}
+            destination={destination}
+            home={home}
+            work={work}
+            savedRoutes={savedRoutes}
+            recents={recents}
+            isCurrentSaved={isCurrentSaved}
+            onSetHome={onSetHome}
+            onSetWork={onSetWork}
+            onApplyHome={onApplyHome}
+            onApplyWork={onApplyWork}
+            onToggleSaveCurrent={onToggleSaveCurrent}
+            onLoadPair={onLoadPair}
+            onRemoveSaved={onRemoveSaved}
+          />
         </motion.div>
 
         {/* Live Corridor Savings Marquee */}

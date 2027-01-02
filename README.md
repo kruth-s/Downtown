@@ -24,6 +24,14 @@ A responsive, dark-glass multimodal commute planner and interactive **3D Namma M
   - Tune ranking weights (**Cost, Speed, CO₂, Surge-Avoidance**) with one-click presets.
   - **Hourly Fare Forecast** chart highlighting peak cab surge vs. steady Metro split fares.
   - **Top Tech Park Corridors** leaderboard showing daily and monthly (`22 workdays × 2 trips`) savings — click any card to load it directly on the map.
+- **Real-Time Commute Utilities**
+  - **Use My Location (GPS):** Browser Geolocation pickup detection with reverse geocoding and Bengaluru bounds validation.
+  - **Home / Work / Saved Routes & Recents:** One-tap `localStorage`-backed quick chips right inside the planner console.
+  - **Live Trip Mode (`GO`):** Floating step-by-step journey dock with live elapsed/remaining countdown, arrival ETA clock, leg progress, pause/resume, and quick provider handoff.
+  - **Live Service Alerts:** Dismissible advisories driven by live rain intensity, peak-hour surge profiles, and network status.
+  - **Live Clock & Weather Auto-Refresh:** Syncs departure hour to the current IST hour (`Now` toggle), auto-refreshes Open-Meteo every 10 min, and supports manual refresh.
+  - **Shareable Route Links:** Encodes `?from=&to=&h=&wx=` via native Web Share API (with clipboard fallback) and restores shared routes on load.
+  - **Offline Awareness & Toasts:** Live online/offline indicator with non-intrusive toast notifications for GPS, saves, shares, and weather refreshes.
 - **Command Palette (`Ctrl+K` / `⌘K`)**
   - Instant jump to popular Bengaluru corridors, neighborhoods, and tech parks.
 
@@ -50,11 +58,18 @@ src/
 ├── main.tsx                       # Entry point with MotionConfig (reduced-motion aware)
 ├── index.css                      # Tailwind v4 theme, animations, map & glass styles
 ├── hooks/
-│   └── useCommuteState.ts         # Centralized state, weather/OSRM fetches & memoized routes
+│   ├── useCommuteState.ts         # Centralized state, weather/OSRM/GPS, live clock & routes
+│   ├── useLiveTrip.ts             # Active "GO" trip timer, leg progression & live ETA
+│   ├── useNetworkStatus.ts        # Online/offline connectivity listener
+│   └── useSavedCommutes.ts        # Saved Home/Work/favorites & recent trips (localStorage)
 ├── components/
+│   ├── features/
+│   │   ├── LiveTripBar.tsx        # Floating step-by-step live journey bar
+│   │   ├── QuickPlacesBar.tsx     # Home, Work, saved route & recent trip chips
+│   │   └── ServiceAlertsBanner.tsx # Dismissible real-time weather/surge/offline alerts
 │   ├── layout/
-│   │   ├── Navbar.tsx             # Sticky responsive header & Ctrl+K trigger
-│   │   ├── HeroPlanner.tsx        # Shader hero, floating route console & savings marquee
+│   │   ├── Navbar.tsx             # Sticky header, weather refresh, share & offline pill
+│   │   ├── HeroPlanner.tsx        # Shader hero, GPS pickup, live clock & quick chips
 │   │   └── Footer.tsx             # Minimal status footer
 │   ├── views/
 │   │   ├── CompareView.tsx        # Split-pane route comparison + sticky MapLibre map
@@ -63,6 +78,7 @@ src/
 │   │   ├── SpellUI.tsx            # Reusable micro-interaction & display kit
 │   │   ├── PlanesUI.tsx           # Shared-element SegmentedTabs & CommandPalette
 │   │   ├── ShaderBackground.tsx   # WebGL domain-warped gradient (auto-pauses off-screen)
+│   │   ├── Toast.tsx              # Lightweight notification hook & viewport
 │   │   └── ViewFallback.tsx       # Suspense loading state for lazy views
 │   ├── map/
 │   │   └── BengaluruMap.tsx       # MapLibre GL route/station map with draggable pins
@@ -83,6 +99,9 @@ src/
 │   ├── metroGraph.ts              # Haversine & shortest-path metro routing
 │   ├── osrmService.ts             # Cached OSRM road route fetcher with fallback
 │   ├── geocodingService.ts        # Nominatim search & reverse geocoding for Bengaluru
+│   ├── geolocationService.ts      # Browser GPS pickup helper & Bengaluru bounds check
+│   ├── liveAlerts.ts              # Dynamic weather, surge & connectivity alert builder
+│   ├── shareService.ts            # Shareable URL codec, Web Share API & clipboard helper
 │   ├── weatherService.ts          # Open-Meteo live fetcher & peak-hour surge profiles
 │   └── utils.ts                   # Formatting helpers & cn() class merger
 └── types/

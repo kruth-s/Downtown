@@ -7,8 +7,13 @@ import {
   getPlaceById,
 } from '@/data/bengaluruData';
 import { createFallbackPinPlace, reverseGeocodeBengaluru } from '@/lib/geocodingService';
+import {
+  GeolocationServiceError,
+  resolveCurrentBengaluruPlace,
+} from '@/lib/geolocationService';
 import { fetchRoadRoute, type RoadRouteResult } from '@/lib/osrmService';
 import { computeCommuteOptions } from '@/lib/routingEngine';
+import { readSharedRouteParams } from '@/lib/shareService';
 import {
   fetchLiveBengaluruWeather,
   getHourPeakProfile,
@@ -90,15 +95,26 @@ function loadInitialPersonalVehicle(): PersonalVehicleConfig {
   };
 }
 
+function getClampedCurrentHour(): number {
+  const h = new Date().getHours();
+  return Math.max(6, Math.min(23, h));
+}
+
 export function useCommuteState() {
-  const [originId, setOriginId] = useState('nb-koramangala');
-  const [destId, setDestId] = useState('tp-ecospace');
+  const initialShared = useMemo(() => readSharedRouteParams(), []);
+  const [originId, setOriginId] = useState(() => initialShared.originId ?? 'nb-koramangala');
+  const [destId, setDestId] = useState(() => initialShared.destId ?? 'tp-ecospace');
   const [customPlaces, setCustomPlaces] = useState<Record<string, Place>>({});
   const [pinMode, setPinMode] = useState<MapPinMode>('none');
   const [isGeocodingPin, setIsGeocodingPin] = useState(false);
-  const [hour, setHour] = useState(18);
-  const [condition, setCondition] = useState<WeatherCondition>('live');
+  const [locatingGps, setLocatingGps] = useState(false);
+  const [hour, setHourState] = useState(() => initialShared.hour ?? getClampedCurrentHour());
+  const [isLiveClock, setIsLiveClock] = useState(() => initialShared.hour === undefined);
+  const [condition, setCondition] = useState<WeatherCondition>(
+    () => initialShared.condition ?? 'live'
+  );
   const [liveWeather, setLiveWeather] = useState<WeatherState>(INITIAL_WEATHER);
+  const [isRefreshingWeather, setIsRefreshingWeather] = useState(false);
   const [personalVehicle, setPersonalVehicle] = useState<PersonalVehicleConfig>(
     loadInitialPersonalVehicle
   );
@@ -143,15 +159,51 @@ export function useCommuteState() {
     }));
   }, [destId]);
 
-  // Fetch live Bengaluru weather from Open-Meteo once on mount
+  // Fetch live Bengaluru weather from Open-Meteo once on mount & auto-refresh every 10 min
+  const refreshWeather = useCallback(async (): Promise<WeatherState> => {
+    setIsRefreshingWeather(true);
+    try {
+      const next = await fetchLiveBengaluruWeather();
+      setLiveWeather(next);
+      return next;
+    } finally {
+      setIsRefreshingWeather(false);
+    }
+  }, []);
+
   useEffect(() => {
     let alive = true;
     fetchLiveBengaluruWeather().then((w) => {
       if (alive) setLiveWeather(w);
     });
+    const interval = window.setInterval(() => {
+      fetchLiveBengaluruWeather().then((w) => {
+        if (alive) setLiveWeather(w);
+      });
+    }, 10 * 60 * 1000);
     return () => {
       alive = false;
+      window.clearInterval(interval);
     };
+  }, []);
+
+  // Keep departure hour synced to real clock when Live Clock mode is on
+  useEffect(() => {
+    if (!isLiveClock) return;
+    const sync = () => setHourState(getClampedCurrentHour());
+    sync();
+    const timer = window.setInterval(sync, 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [isLiveClock]);
+
+  const setHour = useCallback((nextHour: number) => {
+    setIsLiveClock(false);
+    setHourState(nextHour);
+  }, []);
+
+  const syncToCurrentHour = useCallback(() => {
+    setIsLiveClock(true);
+    setHourState(getClampedCurrentHour());
   }, []);
 
   // Fetch live OSRM road route geometry when endpoints change
@@ -333,9 +385,61 @@ export function useCommuteState() {
     setWeights(PRIORITY_PRESETS[preset]);
   }, []);
 
+  const handleLoadPlacePair = useCallback(
+    (nextOrigin: Place, nextDest: Place) => {
+      if (nextOrigin.isCustom || nextDest.isCustom) {
+        setCustomPlaces((prev) => ({
+          ...prev,
+          ...(nextOrigin.isCustom ? { [nextOrigin.id]: nextOrigin } : {}),
+          ...(nextDest.isCustom ? { [nextDest.id]: nextDest } : {}),
+        }));
+      }
+      setOriginId(nextOrigin.id);
+      setDestId(nextDest.id);
+      setPinMode('none');
+      setActiveTab('compare');
+      window.setTimeout(scrollToWorkspace, 60);
+    },
+    [setActiveTab, scrollToWorkspace]
+  );
+
+  const handleUseMyLocation = useCallback(async (): Promise<{
+    ok: boolean;
+    message: string;
+  }> => {
+    setLocatingGps(true);
+    try {
+      const result = await resolveCurrentBengaluruPlace();
+      setCustomPlaces((prev) => ({ ...prev, [result.place.id]: result.place }));
+      setOriginId(result.place.id);
+      setPinMode('none');
+      if (!result.inBengaluru) {
+        return {
+          ok: true,
+          message: `GPS set to ${result.place.shortName} (outside Bengaluru bounds).`,
+        };
+      }
+      return {
+        ok: true,
+        message: `Pickup set to ${result.place.shortName} (±${result.accuracyMeters}m).`,
+      };
+    } catch (err) {
+      const message =
+        err instanceof GeolocationServiceError
+          ? err.message
+          : 'Unable to fetch your current GPS location.';
+      return { ok: false, message };
+    } finally {
+      setLocatingGps(false);
+    }
+  }, []);
+
   const handleConditionChange = useCallback((next: WeatherCondition) => {
     setCondition(next);
-    if (next === 'peak-rush') setHour(18);
+    if (next === 'peak-rush') {
+      setIsLiveClock(false);
+      setHourState(18);
+    }
   }, []);
 
   return {
@@ -346,11 +450,16 @@ export function useCommuteState() {
     pinMode,
     setPinMode,
     isGeocodingPin,
+    locatingGps,
     hour,
     setHour,
+    isLiveClock,
+    syncToCurrentHour,
     condition,
     handleConditionChange,
     weather,
+    isRefreshingWeather,
+    refreshWeather,
     peakProfile,
     rateCard: DEFAULT_RATE_CARD,
     personalVehicle,
@@ -389,5 +498,7 @@ export function useCommuteState() {
     handleSwap,
     handleSelectCorridor,
     handleSelectDestFromCmd,
+    handleLoadPlacePair,
+    handleUseMyLocation,
   };
 }

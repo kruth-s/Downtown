@@ -1,5 +1,6 @@
 import {
   Leaf,
+  Navigation,
   ShieldCheck,
   Sparkles,
   Timer,
@@ -9,11 +10,13 @@ import {
   Zap,
 } from 'lucide-react';
 import { CoachExitCard } from '@/components/CoachExitCard';
+import { ServiceAlertsBanner } from '@/components/features/ServiceAlertsBanner';
 import { BengaluruMap, type MapPinMode } from '@/components/map/BengaluruMap';
 import { PersonalVehiclePanel } from '@/components/PersonalVehiclePanel';
 import { RouteCard } from '@/components/RouteCard';
 import { SpellBadge } from '@/components/ui/SpellUI';
 import type { PriorityPreset, RouteFilterKind } from '@/hooks/useCommuteState';
+import type { LiveServiceAlert } from '@/lib/liveAlerts';
 import { cn, formatCO2, formatINR, formatMin } from '@/lib/utils';
 import type {
   CommuteOption,
@@ -41,11 +44,14 @@ interface CompareViewProps {
   isGeocodingPin: boolean;
   filterKind: RouteFilterKind;
   personalVehicle: PersonalVehicleConfig;
+  alerts: LiveServiceAlert[];
+  onAlertAction: (tab: NonNullable<LiveServiceAlert['actionTab']>) => void;
   onChangePersonalVehicle: (next: PersonalVehicleConfig) => void;
   onChangeFilterKind: (kind: RouteFilterKind) => void;
   onModePreset: (preset: PriorityPreset) => void;
   onSelectRoute: (id: string) => void;
   onBookRoute: (option: CommuteOption) => void;
+  onStartTrip: (option: CommuteOption) => void;
   onChangePinMode: (mode: MapPinMode) => void;
   onMapPin: (coords: { lat: number; lng: number }, target: 'origin' | 'destination') => void;
 }
@@ -76,16 +82,22 @@ export function CompareView({
   isGeocodingPin,
   filterKind,
   personalVehicle,
+  alerts,
+  onAlertAction,
   onChangePersonalVehicle,
   onChangeFilterKind,
   onModePreset,
   onSelectRoute,
   onBookRoute,
+  onStartTrip,
   onChangePinMode,
   onMapPin,
 }: CompareViewProps) {
   return (
     <div className="space-y-5 sm:space-y-6">
+      {/* Real-time Service, Weather & Surge Alerts */}
+      <ServiceAlertsBanner alerts={alerts} onAction={onAlertAction} />
+
       {/* Savings Banner: Hybrid Split vs Direct Cab */}
       {cabRef && bestHybrid && (
         <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-emerald-400/25 bg-gradient-to-r from-emerald-500/[0.11] via-violet-500/[0.08] to-transparent p-4 sm:p-5">
@@ -195,6 +207,7 @@ export function CompareView({
                 selected={selectedOption?.id === opt.id}
                 onSelect={() => onSelectRoute(opt.id)}
                 onBook={() => onBookRoute(opt)}
+                onStartTrip={() => onStartTrip(opt)}
               />
             ))}
             {filterKind === 'personal' && filteredOptions.length === 0 && (
@@ -250,6 +263,14 @@ export function CompareView({
                     <ShieldCheck className="h-3.5 w-3.5" />
                     {selectedOption.reliabilityScore}% reliable
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => onStartTrip(selectedOption)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-1 font-sans text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/30 cursor-pointer"
+                  >
+                    <Navigation className="h-3 w-3" />
+                    <span>Start Trip</span>
+                  </button>
                 </div>
               </div>
 
