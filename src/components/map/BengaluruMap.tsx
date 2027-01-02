@@ -24,7 +24,7 @@ interface BengaluruMapProps {
   className?: string;
 }
 
-const DARK_STYLE_URL = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+const DARK_STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
 
 function buildMetroLinesGeoJSON() {
   const stationMap = new Map(METRO_STATIONS.map((s) => [s.id, s]));

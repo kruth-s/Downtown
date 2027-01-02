@@ -52,6 +52,7 @@ interface MapStyleOption {
   overlayUrl?: string;
   maxZoom: number;
   lightUI?: boolean;
+  tileClassName?: string;
 }
 
 const MAP_STYLES: MapStyleOption[] = [
@@ -59,9 +60,10 @@ const MAP_STYLES: MapStyleOption[] = [
     id: 'dark',
     label: 'Dark',
     icon: <Moon className="h-3.5 w-3.5" />,
-    baseUrl: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    baseUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap contributors',
     maxZoom: 19,
+    tileClassName: 'dark-map-tiles',
   },
   {
     id: 'street',
@@ -76,9 +78,12 @@ const MAP_STYLES: MapStyleOption[] = [
     id: 'light',
     label: 'Light',
     icon: <Sun className="h-3.5 w-3.5" />,
-    baseUrl: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
-    maxZoom: 19,
+    baseUrl:
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    overlayUrl:
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri',
+    maxZoom: 16,
     lightUI: true,
   },
   {
@@ -312,6 +317,7 @@ export function LiveMetroView() {
     const base = L.tileLayer(activeStyle.baseUrl, {
       maxZoom: activeStyle.maxZoom,
       attribution: activeStyle.attribution,
+      className: activeStyle.tileClassName ?? '',
     }).addTo(map);
     base.bringToBack();
     baseLayerRef.current = base;

@@ -223,6 +223,9 @@ input[type='range'].namma-slider::-webkit-slider-thumb:hover {
   background: #070a12 !important;
   font-family: var(--font-sans) !important;
 }
+.dark-map-tiles {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(75%);
+}
 .leaflet-control-zoom {
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
   border-radius: 12px !important;
